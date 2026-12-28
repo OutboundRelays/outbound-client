@@ -1,0 +1,57 @@
+[package]
+name = "outbound-client"
+version.workspace = true
+edition.workspace = true
+description = "OUTBOUND desktop app and background agent"
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = ["desktop"]
+desktop = ["dep:eframe", "dep:webbrowser"]
+
+# Desktop app (sign in, install service, show status).
+[[bin]]
+name = "outbound-client"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+# Background service + install/uninstall helper.
+[[bin]]
+name = "outbound-agent"
+path = "src/bin/agent.rs"
+
+[dependencies]
+semver = "1"
+outbound-protocol.workspace = true
+anyhow.workspace = true
+bytes.workspace = true
+clap.workspace = true
+eframe = { workspace = true, optional = true }
+futures-util.workspace = true
+quinn.workspace = true
+reqwest = { workspace = true, features = ["rustls-tls"] }
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tokio-tungstenite = { workspace = true, features = ["rustls-tls-webpki-roots"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+webbrowser = { version = "1", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.7"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# Embeds the icon in the Windows executable (build.rs).
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

@@ -1,0 +1,11 @@
+[package]
+name = "outbound-protocol"
+version.workspace = true
+edition.workspace = true
+description = "Wire protocol shared by the OUTBOUND server and client"
+
+[dependencies]
+anyhow.workspace = true
+postcard.workspace = true
+serde.workspace = true
+tokio.workspace = true

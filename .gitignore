@@ -1,0 +1,12 @@
+/target/
+/downloads/
+.env*
+*.pem
+*.pfx
+*.key
+*.p12
+*.db*
+*.log
+.DS_Store
+/.idea/
+/.vscode/

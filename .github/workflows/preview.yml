@@ -1,0 +1,44 @@
+name: Client preview
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libgl1-mesa-dev
+      - run: rustup default stable
+      - run: cargo test --locked --workspace
+      - if: runner.os != 'macOS'
+        run: cargo build --release --locked -p outbound-client
+      - if: runner.os == 'Linux'
+        run: python3 deploy/client/package_linux.py target/release --arch x64 --desktop
+      - if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          bash deploy/client/package_macos.sh --test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: outbound-preview-${{ runner.os }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            target/release/outbound-client.exe
+            target/release/outbound-agent.exe
+            downloads/linux/*.deb
+            target/mac-preview/*.zip
