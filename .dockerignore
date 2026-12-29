@@ -1,0 +1,12 @@
+**
+!Cargo.toml
+!Cargo.lock
+!client/
+!client/Cargo.toml
+!client/build.rs
+!client/src/
+!client/src/**/*.rs
+!protocol/
+!protocol/Cargo.toml
+!protocol/src/
+!protocol/src/**/*.rs

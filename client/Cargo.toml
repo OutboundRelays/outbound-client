@@ -10,6 +10,12 @@ path = "src/lib.rs"
 [features]
 default = ["desktop"]
 desktop = ["dep:eframe", "dep:webbrowser"]
+container = []
+
+[[bin]]
+name = "outbound-container"
+path = "src/bin/outbound-container.rs"
+required-features = ["container"]
 
 # Desktop app (sign in, install service, show status).
 [[bin]]

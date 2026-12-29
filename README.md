@@ -17,6 +17,33 @@ The desktop app and agent are in `target/release`. To build just the agent on a 
 cargo build --release --locked -p outbound-client --no-default-features --bin outbound-agent
 ```
 
+## Docker preview
+
+Use Docker Engine on Linux or Docker Desktop on a Mac (Intel or Apple Silicon).
+On Docker Desktop 4.34 or newer, enable **Settings → Resources → Network → Enable host networking** and restart Docker Desktop.
+The agent uses the host network so it can reach services at `127.0.0.1`. It only accepts loopback targets by default.
+
+From this repository's root, build and link once.
+
+```sh
+docker compose build
+docker compose run --rm outbound login --name "My Mac"
+```
+
+Follow the printed URL, sign in and approve only if the codes match. Then start the agent.
+
+```sh
+docker compose up -d
+docker compose exec outbound outbound status
+docker compose logs -f outbound
+```
+
+Choose the linked device in the Outbound dashboard. For a service listening on port 8080 on your Mac, set the target to `127.0.0.1:8080`. Keep Docker running while using relays.
+
+Use `docker compose down` to stop. The named volume contains the device credential. Keep it private and use a separate volume for each device. To remove a device permanently, revoke it in the dashboard before removing its volume.
+
+Updates are manual. Pull the new source, rebuild and run `docker compose up -d` during a maintenance window. Replacing the container interrupts connections.
+
 ## Preview builds
 
 Run **Client preview** manually in GitHub Actions to test Windows, Linux and macOS. The workflow only produces test artifacts. Windows executables are unsigned and the macOS preview is ad hoc signed without notarization.
