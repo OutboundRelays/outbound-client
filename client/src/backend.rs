@@ -184,7 +184,6 @@ pub enum ConnStatus {
     Retrying(String),
 }
 
-#[derive(Debug)]
 pub struct State {
     pub conn: ConnStatus,
     pub policy: LocalPolicy,
@@ -565,10 +564,11 @@ async fn session(state: &SharedState, server: &str, rx: &mut mpsc::UnboundedRece
 }
 
 async fn connect(server: &str, token: Option<String>, pin: Option<String>) -> Result<Established> {
+    let config = client_config(pin, token.is_some())?;
     let (host, addr) = resolve(server).await?;
     let bind: SocketAddr = if addr.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" }.parse()?;
     let mut endpoint = quinn::Endpoint::client(bind)?;
-    endpoint.set_default_client_config(client_config(pin)?);
+    endpoint.set_default_client_config(config);
 
     let conn = endpoint.connect(addr, proto::SERVER_NAME)?.await.context("QUIC handshake failed")?;
     let (mut send, mut recv) = conn.open_bi().await?;
@@ -598,7 +598,10 @@ async fn resolve(server: &str) -> Result<(String, SocketAddr)> {
     Ok((host, addr))
 }
 
-fn client_config(pin: Option<String>) -> Result<quinn::ClientConfig> {
+fn client_config(pin: Option<String>, authenticated: bool) -> Result<quinn::ClientConfig> {
+    if authenticated && !pin.as_ref().is_some_and(|p| p.len() == 64 && p.bytes().all(|b| b.is_ascii_hexdigit())) {
+        bail!("managed hosting server requires a valid certificate fingerprint");
+    }
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let verifier: Arc<dyn rustls::client::danger::ServerCertVerifier> = match pin {
         Some(pin) => Arc::new(PinnedCert { sha256: pin.to_ascii_lowercase(), provider: provider.clone() }),
@@ -919,6 +922,14 @@ async fn open_flow(
 #[cfg(test)]
 mod tests {
     use super::LocalPolicy;
+
+    #[test]
+    fn authenticated_connections_require_a_fingerprint() {
+        assert!(super::client_config(None, true).is_err());
+        assert!(super::client_config(Some("z".repeat(64)), true).is_err());
+        assert!(super::client_config(Some("ab".repeat(32)), true).is_ok());
+        assert!(super::client_config(None, false).is_ok());
+    }
 
     #[test]
     fn local_policy() {

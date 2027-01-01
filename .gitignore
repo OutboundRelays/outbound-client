@@ -10,3 +10,10 @@
 .DS_Store
 /.idea/
 /.vscode/
+
+# Local device credentials and service state
+agent.json
+pending-agent.json
+agent.json.tmp
+agent-result.txt
+status.json

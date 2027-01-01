@@ -26,7 +26,7 @@ const REJECTED_BACKOFF: Duration = Duration::from_secs(5 * 60);
 
 /// What the installer writes and the service reads. Contains the device secret, so it
 /// is only readable by administrators and the service account.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct AgentConfig {
     pub manager_url: String,
     pub device_id: String,
@@ -36,10 +36,18 @@ pub struct AgentConfig {
     pub allow_lan: bool,
 }
 
+impl std::fmt::Debug for AgentConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AgentConfig").field("allow_lan", &self.allow_lan).finish_non_exhaustive()
+    }
+}
+
 impl AgentConfig {
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))
+        let mut cfg: Self = serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+        cfg.manager_url = crate::link::base(&cfg.manager_url)?;
+        Ok(cfg)
     }
 
     pub fn policy(&self) -> LocalPolicy {
@@ -129,15 +137,30 @@ fn write_status(path: &Path, status: &AgentStatus) -> Result<()> {
 
 /// `http(s)://host[:port][/]` -> `ws(s)://host[:port]/device/ws`
 pub fn device_ws_url(manager_url: &str) -> Result<String> {
-    let base = manager_url.trim().trim_end_matches('/');
-    let rest = if let Some(r) = base.strip_prefix("https://") {
-        format!("wss://{r}")
-    } else if let Some(r) = base.strip_prefix("http://") {
-        format!("ws://{r}")
-    } else {
-        bail!("manager URL must start with http:// or https://");
-    };
-    Ok(format!("{rest}/device/ws"))
+    let base = crate::link::base(manager_url)?;
+    Ok(format!("{}/device/ws", base.replacen("http", "ws", 1)))
+}
+
+#[cfg(test)]
+mod security_tests {
+    use super::*;
+
+    #[test]
+    fn manager_transport() {
+        assert_eq!(device_ws_url("https://example.test/").unwrap(), "wss://example.test/device/ws");
+        assert_eq!(device_ws_url("http://127.0.0.1:8080").unwrap(), "ws://127.0.0.1:8080/device/ws");
+        for bad in ["http://example.test", "http://localhost.example.test", "https://user@example.test", "https://example.test/?q=1", "https://example.test/#a"] {
+            assert!(device_ws_url(bad).is_err());
+        }
+    }
+
+    #[test]
+    fn config_debug_omits_credentials() {
+        let cfg = AgentConfig {
+            manager_url: "https://example.test".into(), device_id: "id".into(), device_token: "secret-marker".into(), allow_lan: false,
+        };
+        assert!(!format!("{cfg:?}").contains("secret-marker"));
+    }
 }
 
 // ---------------------------------------------------------------- run
@@ -156,7 +179,12 @@ enum End {
 }
 
 /// Run forever (until the caller drops the future).
-pub async fn run(cfg: AgentConfig, status_path: Option<PathBuf>) {
+pub async fn run(mut cfg: AgentConfig, status_path: Option<PathBuf>) {
+    let Ok(base) = crate::link::base(&cfg.manager_url) else {
+        tracing::error!("invalid or insecure manager address");
+        return;
+    };
+    cfg.manager_url = base;
     crate::install_crypto_provider();
     let shared = Arc::new(Mutex::new(Shared {
         tunnels: Tunnels::new(cfg.policy(), Some(cfg.device_token.clone())),
@@ -171,7 +199,7 @@ pub async fn run(cfg: AgentConfig, status_path: Option<PathBuf>) {
     let updates = crate::updates::monitor(&tokio::runtime::Handle::current(), &cfg.manager_url, desktop);
     let _status_writer = status_path.map(|path| {
         let updates = updates.clone();
-        let (shared, cfg) = (shared.clone(), cfg.clone());
+        let (shared, manager_url) = (shared.clone(), cfg.manager_url.clone());
         AbortOnDrop(tokio::spawn(async move {
             let mut warned = false;
             let mut tick = tokio::time::interval(STATUS_INTERVAL);
@@ -183,7 +211,7 @@ pub async fn run(cfg: AgentConfig, status_path: Option<PathBuf>) {
                         updated_at: unix_now(),
                         version: AGENT_VERSION.into(),
                         update_available: available_update(&updates),
-                        manager_url: cfg.manager_url.clone(),
+                        manager_url: manager_url.clone(),
                         manager_state: s.manager_state.into(),
                         manager_detail: s.manager_detail.clone(),
                         device_name: s.device_name.clone(),
@@ -280,6 +308,7 @@ async fn session(cfg: &AgentConfig, shared: &Arc<Mutex<Shared>>, updates: &Relea
         return End::Lost(e, false);
     }
 
+    drop(hello);
     let mut connected = false;
     let mut tick = tokio::time::interval(STATUS_INTERVAL);
     // Replies produced by background tasks (diagnoses take a few seconds).
@@ -357,9 +386,9 @@ where
 /// Tell the manager to forget this device (used on uninstall). Best effort.
 pub async fn unlink(cfg: &AgentConfig) -> Result<()> {
     crate::install_crypto_provider();
-    let url = format!("{}/api/device/self/unlink", cfg.manager_url.trim().trim_end_matches('/'));
+    let url = format!("{}/api/device/self/unlink", crate::link::base(&cfg.manager_url)?);
     let resp =
-        reqwest::Client::new().post(url).bearer_auth(&cfg.device_token).header("X-Requested-With", "outbound").timeout(Duration::from_secs(10)).send().await?;
+        crate::link::http().post(url).bearer_auth(&cfg.device_token).header("X-Requested-With", "outbound").timeout(Duration::from_secs(10)).send().await?;
     if !resp.status().is_success() && resp.status() != reqwest::StatusCode::UNAUTHORIZED {
         bail!("manager returned {}", resp.status());
     }

@@ -46,7 +46,9 @@ Updates are manual. Pull the new source, rebuild and run `docker compose up -d` 
 
 ## Preview builds
 
-Run **Client preview** manually in GitHub Actions to test Windows, Linux and macOS. The workflow only produces test artifacts. Windows executables are unsigned and the macOS preview is ad hoc signed without notarization.
+Run **Client preview** manually in GitHub Actions to test Windows, Linux and macOS. The workflow only produces test artifacts. The macOS preview is ad hoc signed without notarization.
+
+For Windows preview packages, run `./deploy/client/package_windows.ps1` from PowerShell. It builds the desktop app and agent and self-signs copies in `downloads/windows`. Raw Cargo outputs are unsigned. The script creates or reuses a non-exportable key in the current user's personal certificate store. Each hosted runner gets its own temporary key. Windows does not trust these signatures by default. Anyone can self-sign using the same display name, so verify downloads against the published release checksums.
 
 ## Support
 

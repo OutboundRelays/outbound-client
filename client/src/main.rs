@@ -194,7 +194,7 @@ impl App {
         }
         apply_theme(&ctx);
         let title = png_texture(&ctx, "outbound-title", TITLE_PNG);
-        let icon = png_texture(&ctx, "outbound-icon", ICON_PNG);
+        let icon = png_texture(&ctx, "outbound-icon", include_bytes!("../assets/outbound-icon-white.png"));
         let releases = updates::monitor(rt.handle(), MANAGER_URL, true);
         Self { rt, ctx, title, icon, shared, confirm_uninstall: false, releases, snoozed: None, browser_failed: false }
     }

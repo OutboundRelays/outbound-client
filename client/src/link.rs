@@ -16,17 +16,22 @@ pub struct PendingLink {
     pub browser_url: String,
 }
 
-fn http() -> reqwest::Client {
+pub(crate) fn http() -> reqwest::Client {
     crate::install_crypto_provider();
-    reqwest::Client::builder().timeout(Duration::from_secs(15)).build().expect("http client")
+    reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(15)).build().expect("http client")
 }
 
-fn base(manager_url: &str) -> Result<String> {
-    let base = manager_url.trim().trim_end_matches('/').to_string();
-    if !(base.starts_with("http://") || base.starts_with("https://")) {
-        bail!("the OUTBOUND address must start with http:// or https://");
+/// Use one canonical address for linking, agent authentication and unlinking.
+pub(crate) fn base(manager_url: &str) -> Result<String> {
+    let url = reqwest::Url::parse(manager_url.trim()).context("invalid manager address")?;
+    if !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
+        bail!("manager address must not contain credentials, a query or a fragment");
     }
-    Ok(base)
+    let local = matches!(url.host_str(), Some("127.0.0.1" | "[::1]" | "localhost"));
+    if url.scheme() != "https" && !(local && url.scheme() == "http") {
+        bail!("use HTTPS for remote OUTBOUND managers");
+    }
+    Ok(url.as_str().trim_end_matches('/').to_owned())
 }
 
 async fn post<Req: serde::Serialize, Resp: serde::de::DeserializeOwned>(url: String, body: &Req) -> Result<Resp> {

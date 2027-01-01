@@ -24,7 +24,10 @@ jobs:
           sudo apt-get install -y libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libgl1-mesa-dev
       - run: rustup default stable
       - run: cargo test --locked --workspace
-      - if: runner.os != 'macOS'
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: .\deploy\client\package_windows.ps1
+      - if: runner.os == 'Linux'
         run: cargo build --release --locked -p outbound-client
       - if: runner.os == 'Linux'
         run: python3 deploy/client/package_linux.py target/release --arch x64 --desktop
@@ -38,7 +41,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           path: |
-            target/release/outbound-client.exe
-            target/release/outbound-agent.exe
+            downloads/windows/outbound-client.exe
+            downloads/windows/outbound-agent.exe
             downloads/linux/*.deb
             target/mac-preview/*.zip

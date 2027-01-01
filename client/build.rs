@@ -11,6 +11,7 @@ fn main() {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/outbound.ico");
         res.set("ProductName", "Outbound");
+        res.set("CompanyName", "Outbound Relays");
         res.set("FileDescription", "Outbound");
         res.set("OriginalFilename", "OUTBOUND.exe");
         if let Err(e) = res.compile() {
